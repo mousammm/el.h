@@ -103,6 +103,17 @@
 #define da_first(da) (da)->items[(assert((da)->count > 0), 0)]
 #define da_last(da)  (da)->items[(assert((da)->count > 0), (da)->count - 1)]
 
+// Conversion between c strings, StringView, String_Builder
+//
+// const char *cstr_from_sv(); // same as sv_to_cstr()
+// const char *cstr_from_sb(); // sb.items not needed
+// 
+// String_View sv_from_cstr(); // ok
+// String_View sv_from_sb();   // ok
+// 
+// String_Builder sb_from_cstr(); // sb_append_cstr() ?
+// String_Builder sb_from_sv();   // ok
+
 // StringView. Example.
 // ```c
 // char *a = "Hello world";
@@ -135,7 +146,7 @@ bool sv_trim_suffix(String_View *sv, String_View suffix);
 bool sv_eq(String_View a, String_View b);
 bool sv_starts_with(String_View sv, String_View prefix);
 bool sv_ends_with(String_View sv, String_View suffix);
-bool sv_starts_with_cstr(String_View sv, const char *cstr)
+bool sv_starts_with_cstr(String_View sv, const char *cstr);
 bool sv_ends_with_cstr(String_View sv, const char *cstr);
 
 // String_Builder. Example:
@@ -145,8 +156,13 @@ typedef struct {
     size_t capacity;
 } String_Builder;
 
-static void sb_append_cstr(String_Builder *sb, const char *s) { da_append_many(sb, s, strlen(s)); }
-static void sb_append_null(String_Builder *sb) { da_append(sb, '\0'); }
+void sb_append_cstr(String_Builder *sb, const char *s);
+int sb_appendf(String_Builder *sb, const char *fmt, ...);
+void sb_append_null(String_Builder *sb);
+void sb_append_sv(String_Builder *sb, String_View sv);
+void sb_append_sb(String_Builder *a, String_Builder *b);
+String_View sv_from_sb(String_Builder sb);
+String_Builder sb_from_sv(String_View sv);
 
 // el_helpers
 char *load_file(const char *file_path);
@@ -161,6 +177,7 @@ String_View sv_from_cstr(const char *cstr)
     sv.len = strlen(cstr);
     return sv;
 }
+
 
 // dont forget to free it
 const char *sv_to_cstr(String_View *sv)
@@ -320,6 +337,74 @@ bool sv_starts_with_cstr(String_View sv, const char *cstr)
 bool sv_ends_with_cstr(String_View sv, const char *cstr)
 {
     return sv_ends_with(sv, sv_from_cstr(cstr));
+}
+
+// String_Builder Implementation
+void sb_append_cstr(String_Builder *sb, const char *s) 
+{
+    da_append_many(sb, s, strlen(s));
+}
+
+int sb_appendf(String_Builder *sb, const char *fmt, ...)
+{
+    va_list args;
+
+    va_start(args, fmt);
+    int n = vsnprintf(NULL, 0, fmt, args);
+    va_end(args);
+
+    if (n < 0) return n;
+
+    // reserve space for n characters + 1 null terminator written by vsnprintf
+    da_reserve(sb, sb->count + n + 1);
+    char *dest = sb->items + sb->count;
+
+    va_start(args, fmt);
+    vsnprintf(dest, n + 1, fmt, args);
+    va_end(args);
+
+    sb->count += n; // exclude the trailing '\0' from count
+    return n;
+}
+
+void sb_append_null(String_Builder *sb) 
+{
+    da_append(sb, '\0');
+}
+
+void sb_append_sv(String_Builder *sb, String_View sv)
+{
+    da_append_many(sb, sv.data, sv.len);
+}
+
+void sb_append_sb(String_Builder *a, String_Builder *b)
+{
+    if (b->count == 0) return;
+    if (a == b) {
+        size_t n = b->count;
+        da_reserve(a, a->count + n);
+        memcpy(a->items + a->count, a->items, n);
+        a->count += n;
+        return;
+    }
+    da_append_many(a, b->items, b->count);
+}
+
+String_View sv_from_sb(String_Builder sb)
+{
+    String_View sv = {0};
+    sv.data = sb.items;
+    sv.len = sb.count;
+    return sv;
+}
+
+// String_View    sv = sv_from_cstr("from sv");
+// String_Builder sb = sb_from_sv(sv);
+String_Builder sb_from_sv(String_View sv)
+{
+    String_Builder sb = {0};
+    sb_append_sv(&sb, sv);
+    return sb;
 }
 
 // helpers
