@@ -122,6 +122,7 @@ typedef struct {
 #define SV_ARG(sv) (int)(sv).len, (sv).data
 
 String_View sv_from_cstr(const char *cstr);
+const char *sv_to_cstr(String_View *sv);
 void sv_dec_left(String_View *sv, size_t n);
 void sv_dec_right(String_View *sv, size_t n);
 void sv_trim_left(String_View *sv);
@@ -129,6 +130,13 @@ void sv_trim_right(String_View *sv);
 void sv_trim(String_View *sv);
 String_View sv_split_by_delim(String_View *sv, char delim);
 String_View sv_split_by_type(String_View *sv, int (*istype)(int c));
+bool sv_trim_prefix(String_View *sv, String_View prefix);
+bool sv_trim_suffix(String_View *sv, String_View suffix);
+bool sv_eq(String_View a, String_View b);
+bool sv_starts_with(String_View sv, String_View prefix);
+bool sv_ends_with(String_View sv, String_View suffix);
+bool sv_starts_with_cstr(String_View sv, const char *cstr)
+bool sv_ends_with_cstr(String_View sv, const char *cstr);
 
 // String_Builder. Example:
 typedef struct {
@@ -152,6 +160,16 @@ String_View sv_from_cstr(const char *cstr)
     sv.data = cstr;
     sv.len = strlen(cstr);
     return sv;
+}
+
+// dont forget to free it
+const char *sv_to_cstr(String_View *sv)
+{
+    char *buff = malloc(sv->len + 1);
+    assert(buff != NULL);
+    strncpy(buff, sv->data, sv->len);
+    buff[sv->len] = '\0';
+    return buff;
 }
 
 void sv_dec_left(String_View *sv, size_t n)
@@ -225,6 +243,83 @@ String_View sv_split_by_type(String_View *sv, int (*istype)(int c))
     String_View res = *sv;
     sv_dec_left(sv, sv->len);
     return res;
+}
+
+bool sv_trim_prefix(String_View *sv, String_View prefix)
+{
+    if (sv->len < prefix.len) {
+        return false;
+    }
+    
+    for (size_t i = 0; i < prefix.len; ++i) {
+        if (sv->data[i] != prefix.data[i]) {
+            return false;
+         } 
+    }
+
+    sv_dec_left(sv, prefix.len);
+    return true;
+}
+
+bool sv_trim_suffix(String_View *sv, String_View suffix)
+{
+    if (sv->len < suffix.len) {
+        return false;
+    }
+
+    size_t offset = sv->len - suffix.len;
+    for (size_t i = 0; i < suffix.len; i++) {
+        if (sv->data[offset + i] != suffix.data[i]) {
+            return false;
+        }
+    }
+
+    //sv_dec_right(sv, suffix.len);
+    sv->len -= suffix.len; // more efficient ?
+    return true;
+}
+
+bool sv_eq(String_View a, String_View b)
+{
+    if (a.len != b.len) {
+        return false;
+    }
+    
+    for (size_t i = 0; i < a.len; ++i) {
+        if (a.data[i] != b.data[i]) {
+            return false;
+        } 
+    }
+
+    return true;
+}
+
+bool sv_starts_with(String_View sv, String_View prefix)
+{
+    if (prefix.len <= sv.len) {
+        String_View actual = { sv.data, prefix.len };
+        return sv_eq(prefix, actual);
+    }
+    return false;
+}
+
+bool sv_ends_with(String_View sv, String_View suffix)
+{
+    if (suffix.len <= sv.len) {
+        String_View actual = { sv.data + sv.len - suffix.len, suffix.len };
+        return sv_eq(suffix, actual);
+    }
+    return false;
+}
+
+bool sv_starts_with_cstr(String_View sv, const char *cstr)
+{
+    return sv_starts_with(sv, sv_from_cstr(cstr));
+}
+
+bool sv_ends_with_cstr(String_View sv, const char *cstr)
+{
+    return sv_ends_with(sv, sv_from_cstr(cstr));
 }
 
 // helpers
