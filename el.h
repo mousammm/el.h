@@ -1,352 +1,371 @@
-#ifndef EL_HEADER
-#define EL_HEADER
+/*
+ * imt:
+ *   Single-header utility library for dynamic arrays, String_View,
+ *   String_Builder, logging, and file loading.
+ */
+#ifndef EL_H_
+#define EL_H_
 
+#include <assert.h>
+#include <ctype.h>
+#include <errno.h>
+#include <stdarg.h>
+#include <stdbool.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include <stddef.h>
-#include <errno.h>
-#include <ctype.h>
 #include <string.h>
-#include <assert.h>
 
-// logging
-#define LOG_PRINT(level_str, fmt, ...) \
-    do { \
-        fprintf(stderr, "[%s] %s:%d (%s): " fmt "\n", \
-                level_str, __FILE__, __LINE__, __func__, ##__VA_ARGS__); \
+// Logging
+#define EL_LOG_PRINT(level_str, fmt, ...)                                         \
+    do {                                                                          \
+        fprintf(stderr, "[%s] %s:%d (%s): " fmt "\n",                             \
+                level_str, __FILE__, __LINE__, __func__, ##__VA_ARGS__);          \
     } while (0)
 
 #ifndef NDEBUG
-    #define LOG_ERROR(fmt, ...) LOG_PRINT("ERROR", fmt, ##__VA_ARGS__)
-    #define LOG_WARN(fmt, ...)  LOG_PRINT("WARN",  fmt, ##__VA_ARGS__)
-    #define LOG_INFO(fmt, ...)  LOG_PRINT("INFO",  fmt, ##__VA_ARGS__)
-    #define LOG_DEBUG(fmt, ...) LOG_PRINT("DEBUG", fmt, ##__VA_ARGS__)
+    #define EL_LOG_ERROR(fmt, ...) EL_LOG_PRINT("ERROR", fmt, ##__VA_ARGS__)
+    #define EL_LOG_WARN(fmt, ...)  EL_LOG_PRINT("WARN",  fmt, ##__VA_ARGS__)
+    #define EL_LOG_INFO(fmt, ...)  EL_LOG_PRINT("INFO",  fmt, ##__VA_ARGS__)
+    #define EL_LOG_DEBUG(fmt, ...) EL_LOG_PRINT("DEBUG", fmt, ##__VA_ARGS__)
 #else
-    #define LOG_ERROR(fmt, ...) ((void)0)
-    #define LOG_WARN(fmt, ...)  ((void)0)
-    #define LOG_INFO(fmt, ...)  ((void)0)
-    #define LOG_DEBUG(fmt, ...) ((void)0)
+    #define EL_LOG_ERROR(fmt, ...) ((void)0)
+    #define EL_LOG_WARN(fmt, ...)  ((void)0)
+    #define EL_LOG_INFO(fmt, ...)  ((void)0)
+    #define EL_LOG_DEBUG(fmt, ...) ((void)0)
 #endif
 
-// macros
-#define UNUSED(value) (void)(value)
-#define TODO(message) do { fprintf(stderr, "%s:%d: TODO: %s\n", __FILE__, __LINE__, message); abort(); } while(0)
-#define UNREACHABLE(message) do { fprintf(stderr, "%s:%d: UNREACHABLE: %s\n", __FILE__, __LINE__, message); abort(); } while(0)
+// General macros
+#define EL_UNUSED(value) (void)(value)
+#define EL_TODO(message) do { fprintf(stderr, "%s:%d: TODO: %s\n", __FILE__, __LINE__, message); abort(); } while (0)
+#define EL_UNREACHABLE(message) do { fprintf(stderr, "%s:%d: UNREACHABLE: %s\n", __FILE__, __LINE__, message); abort(); } while (0)
+#define EL_ARRAY_LEN(array) (sizeof(array) / sizeof((array)[0]))
+#define EL_SWAP(T, a, b) do { T el_swap_tmp_ = (a); (a) = (b); (b) = el_swap_tmp_; } while (0)
 
-#define ARRAY_LEN(array) (sizeof(array)/sizeof(array[0]))
-#define SWAP(T, a, b) do { T t = a; a = b; b = t; } while (0)
-
-// Dynamic Arrays. Example:
-// ```c
-// typedef struct {
-//     int *items;
-//     size_t count;
-//     size_t capacity;
-// } Numbers;
-//
-// Numbers xs = {0};
-//
-// nob_da_append(&xs, 69);
-// nob_da_append(&xs, 420);
-// nob_da_append(&xs, 1337);
-//
-// for (size_t i = 0; i < xs.count; ++i) printf("%d\n", xs.items[i]);
-// ```
-#ifndef DA_INIT_CAPACITY
-#define DA_INIT_CAPACITY 256
+// Dynamic Arrays
+#ifndef EL_DA_INIT_CAPACITY
+#define EL_DA_INIT_CAPACITY 256
 #endif
 
-#define da_reserve(da, expected_capacity)                                              \
-    do {                                                                               \
-        if ((expected_capacity) > (da)->capacity) {                                    \
-            if ((da)->capacity == 0) {                                                 \
-                (da)->capacity = DA_INIT_CAPACITY;                                     \
-            }                                                                          \
-            while ((expected_capacity) > (da)->capacity) {                             \
-                (da)->capacity *= 2;                                                   \
-            }                                                                          \
-            (da)->items = realloc((da)->items, (da)->capacity * sizeof(*(da)->items)); \
-            assert((da)->items != NULL && "Buy more RAM lol");                         \
-        }                                                                              \
+#define el_da_reserve(da, expected_capacity)                                                 \
+    do {                                                                                     \
+        size_t el_cap_ = (expected_capacity);                                                \
+        if (el_cap_ > (da)->capacity) {                                                      \
+            size_t el_new_cap_ = (da)->capacity;                                             \
+            if (el_new_cap_ == 0) el_new_cap_ = EL_DA_INIT_CAPACITY;                         \
+            while (el_cap_ > el_new_cap_) {                                                  \
+                if (el_new_cap_ > (size_t)-1 / 2) { el_new_cap_ = el_cap_; break; }          \
+                el_new_cap_ *= 2;                                                            \
+            }                                                                                \
+            void *el_new_items_ = realloc((da)->items, el_new_cap_ * sizeof(*(da)->items));  \
+            assert(el_new_items_ != NULL && "Buy more RAM lol");                             \
+            (da)->items = el_new_items_;                                                     \
+            (da)->capacity = el_new_cap_;                                                    \
+        }                                                                                    \
+    } while (0)                                                                              \
+
+#define el_da_append(da, item)                    \
+    do {                                          \
+        el_da_reserve((da), (da)->count + 1);     \
+        (da)->items[(da)->count++] = (item);      \
     } while (0)
 
-#define da_append(da, item)                    \
-    do {                                       \
-        da_reserve((da), (da)->count + 1);     \
-        (da)->items[(da)->count++] = (item);   \
+#define el_da_append_many(da, new_items, new_items_count)                                    \
+    do {                                                                                     \
+        size_t el_n_ = (new_items_count);                                                    \
+        if (el_n_ > 0) {                                                                     \
+            el_da_reserve((da), (da)->count + el_n_);                                        \
+            memcpy((da)->items + (da)->count, (new_items), el_n_ * sizeof(*(da)->items));    \
+            (da)->count += el_n_;                                                            \
+        }                                                                                    \
     } while (0)
 
-#define da_append_many(da, new_items, new_items_count)                                                 \
-    do {                                                                                               \
-        if ((new_items_count) > 0) {                                                                   \
-            da_reserve((da), (da)->count + (new_items_count));                                         \
-            memcpy((da)->items + (da)->count, (new_items), (new_items_count) * sizeof(*(da)->items));  \
-            (da)->count += (new_items_count);                                                          \
-        }                                                                                              \
-    } while (0)                                                                                        \
-
-#define da_resize(da, new_size)        \
-    do {                               \
-        da_reserve((da), (new_size));  \
-        (da)->count = (new_size);      \
+#define el_da_resize(da, new_size)        \
+    do {                                  \
+        el_da_reserve((da), (new_size));  \
+        (da)->count = (new_size);         \
     } while (0)
 
-#define da_free(da)             \
-    do {                        \
-        free((da)->items);      \
-        (da)->items = NULL;     \
-        (da)->count = 0;        \
-        (da)->capacity = 0;     \
+#define el_da_free(da)             \
+    do {                           \
+        free((da)->items);         \
+        (da)->items = NULL;        \
+        (da)->count = 0;           \
+        (da)->capacity = 0;        \
     } while (0)
 
-#define da_pop(da)   (da)->items[(assert((da)->count > 0), --(da)->count)]
-#define da_first(da) (da)->items[(assert((da)->count > 0), 0)]
-#define da_last(da)  (da)->items[(assert((da)->count > 0), (da)->count - 1)]
+#define el_da_pop(da)   (da)->items[(assert((da)->count > 0), --(da)->count)]
+#define el_da_first(da) (da)->items[(assert((da)->count > 0), 0)]
+#define el_da_last(da)  (da)->items[(assert((da)->count > 0), (da)->count - 1)]
 
-// Conversion between c strings, StringView, String_Builder
-//
-// const char *cstr_from_sv(); // same as sv_to_cstr()
-// const char *cstr_from_sb(); // sb.items not needed
-// 
-// String_View sv_from_cstr(); // ok
-// String_View sv_from_sb();   // ok
-// 
-// String_Builder sb_from_cstr(); // sb_append_cstr() ?
-// String_Builder sb_from_sv();   // ok
-
-// StringView. Example.
-// ```c
-// char *a = "Hello world";
-// StringView sv = {
-//    .data = a,
-//    .len = strlen(a),
-// }
-//
-// printf(SV_FMT"\n", SV_ARG(sv));
-// ```
+// String_View
 typedef struct {
     const char *data;
     size_t len;
-} String_View;
+} El_String_View;
 
-#define SV_FMT "%.*s"
-#define SV_ARG(sv) (int)(sv).len, (sv).data
+#define EL_SV_FMT "%.*s"
+#define EL_SV_ARG(sv) (int)(sv).len, (sv).data
 
-String_View sv_from_cstr(const char *cstr);
-const char *sv_to_cstr(String_View *sv);
-void sv_dec_left(String_View *sv, size_t n);
-void sv_dec_right(String_View *sv, size_t n);
-void sv_trim_left(String_View *sv);
-void sv_trim_right(String_View *sv);
-void sv_trim(String_View *sv);
-String_View sv_split_by_delim(String_View *sv, char delim);
-String_View sv_split_by_type(String_View *sv, int (*istype)(int c));
-bool sv_trim_prefix(String_View *sv, String_View prefix);
-bool sv_trim_suffix(String_View *sv, String_View suffix);
-bool sv_eq(String_View a, String_View b);
-bool sv_starts_with(String_View sv, String_View prefix);
-bool sv_ends_with(String_View sv, String_View suffix);
-bool sv_starts_with_cstr(String_View sv, const char *cstr);
-bool sv_ends_with_cstr(String_View sv, const char *cstr);
+El_String_View el_sv_from_cstr(const char *cstr);
+char *el_sv_to_cstr(El_String_View sv); // caller frees
+void el_sv_dec_left(El_String_View *sv, size_t n);
+void el_sv_dec_right(El_String_View *sv, size_t n);
+void el_sv_trim_left(El_String_View *sv);
+void el_sv_trim_right(El_String_View *sv);
+void el_sv_trim(El_String_View *sv);
+El_String_View el_sv_split_by_delim(El_String_View *sv, char delim);
+El_String_View el_sv_split_by_type(El_String_View *sv, int (*istype)(int c));
+bool el_sv_trim_prefix(El_String_View *sv, El_String_View prefix);
+bool el_sv_trim_suffix(El_String_View *sv, El_String_View suffix);
+bool el_sv_eq(El_String_View a, El_String_View b);
+bool el_sv_starts_with(El_String_View sv, El_String_View prefix);
+bool el_sv_ends_with(El_String_View sv, El_String_View suffix);
+bool el_sv_starts_with_cstr(El_String_View sv, const char *cstr);
+bool el_sv_ends_with_cstr(El_String_View sv, const char *cstr);
 
-// String_Builder. Example:
+// String_Builder
 typedef struct {
     char *items;
     size_t count;
     size_t capacity;
-} String_Builder;
+} El_String_Builder;
 
-void sb_append_cstr(String_Builder *sb, const char *s);
-int sb_appendf(String_Builder *sb, const char *fmt, ...);
-void sb_append_null(String_Builder *sb);
-void sb_append_sv(String_Builder *sb, String_View sv);
-void sb_append_sb(String_Builder *a, String_Builder *b);
-String_View sv_from_sb(String_Builder sb);
-String_Builder sb_from_sv(String_View sv);
+El_String_Builder el_sb_from_cstr(const char *cstr);
+El_String_Builder el_sb_from_sv(El_String_View sv);
+void el_sb_append_cstr(El_String_Builder *sb, const char *s);
+int el_sb_appendf(El_String_Builder *sb, const char *fmt, ...);
+void el_sb_append_null(El_String_Builder *sb);
+void el_sb_append_sv(El_String_Builder *sb, El_String_View sv);
+void el_sb_append_sb(El_String_Builder *a, const El_String_Builder *b);
+char *el_sb_to_cstr(const El_String_Builder *sb); // caller frees
+El_String_View el_sv_from_sb(El_String_Builder sb);
 
-// el_helpers
-char *load_file(const char *file_path);
+// Helpers
+char *el_load_file(const char *file_path); // caller frees
+
+#ifdef EL_STRIP_PREFIX
+    #define LOG_PRINT   EL_LOG_PRINT
+    #define LOG_ERROR   EL_LOG_ERROR
+    #define LOG_WARN    EL_LOG_WARN
+    #define LOG_INFO    EL_LOG_INFO
+    #define LOG_DEBUG   EL_LOG_DEBUG
+
+    #define UNUSED      EL_UNUSED
+    #define TODO        EL_TODO
+    #define UNREACHABLE EL_UNREACHABLE
+    #define ARRAY_LEN   EL_ARRAY_LEN
+    #define SWAP        EL_SWAP
+
+    #define DA_INIT_CAPACITY EL_DA_INIT_CAPACITY
+    #define da_reserve       el_da_reserve
+    #define da_append        el_da_append
+    #define da_append_many   el_da_append_many
+    #define da_resize        el_da_resize
+    #define da_free          el_da_free
+    #define da_pop           el_da_pop
+    #define da_first         el_da_first
+    #define da_last          el_da_last
+
+    #define String_View    El_String_View
+    #define SV_FMT         EL_SV_FMT
+    #define SV_ARG         EL_SV_ARG
+    #define sv_from_cstr   el_sv_from_cstr
+    #define sv_to_cstr     el_sv_to_cstr
+    #define sv_dec_left    el_sv_dec_left
+    #define sv_dec_right   el_sv_dec_right
+    #define sv_trim_left   el_sv_trim_left
+    #define sv_trim_right  el_sv_trim_right
+    #define sv_trim        el_sv_trim
+    #define sv_split_by_delim     el_sv_split_by_delim
+    #define sv_split_by_type      el_sv_split_by_type
+    #define sv_trim_prefix        el_sv_trim_prefix
+    #define sv_trim_suffix        el_sv_trim_suffix
+    #define sv_eq                 el_sv_eq
+    #define sv_starts_with        el_sv_starts_with
+    #define sv_ends_with          el_sv_ends_with
+    #define sv_starts_with_cstr   el_sv_starts_with_cstr
+    #define sv_ends_with_cstr     el_sv_ends_with_cstr
+
+    #define String_Builder   El_String_Builder
+    #define sb_from_cstr     el_sb_from_cstr
+    #define sb_from_sv       el_sb_from_sv
+    #define sb_append_cstr   el_sb_append_cstr
+    #define sb_appendf       el_sb_appendf
+    #define sb_append_null   el_sb_append_null
+    #define sb_append_sv     el_sb_append_sv
+    #define sb_append_sb     el_sb_append_sb
+    #define sb_to_cstr       el_sb_to_cstr
+    #define sv_from_sb       el_sv_from_sb
+
+    #define load_file        el_load_file
+#endif // EL_STRIP_PREFIX
 
 #ifdef EL_IMPLEMENTATION
 
-// String_View EL_IMPLEMENTATION
-String_View sv_from_cstr(const char *cstr)
+El_String_View el_sv_from_cstr(const char *cstr)
 {
-    String_View sv;
-    sv.data = cstr;
-    sv.len = strlen(cstr);
+    assert(cstr != NULL);
+    El_String_View sv = {
+        .data = cstr,
+        .len = strlen(cstr),
+    };
     return sv;
 }
 
-
-// dont forget to free it
-const char *sv_to_cstr(String_View *sv)
+char *el_sv_to_cstr(El_String_View sv)
 {
-    char *buff = malloc(sv->len + 1);
+    char *buff = malloc(sv.len + 1);
     assert(buff != NULL);
-    strncpy(buff, sv->data, sv->len);
-    buff[sv->len] = '\0';
+    if (sv.len > 0) memcpy(buff, sv.data, sv.len);
+    buff[sv.len] = '\0';
     return buff;
 }
 
-void sv_dec_left(String_View *sv, size_t n)
+void el_sv_dec_left(El_String_View *sv, size_t n)
 {
+    assert(sv != NULL);
     if (n > sv->len) n = sv->len;
-    sv->data  += n;
+    sv->data += n;
+    sv->len  -= n;
+}
+
+void el_sv_dec_right(El_String_View *sv, size_t n)
+{
+    assert(sv != NULL);
+    if (n > sv->len) n = sv->len;
     sv->len -= n;
 }
 
-void sv_dec_right(String_View *sv, size_t n)
+void el_sv_trim_left(El_String_View *sv)
 {
-    if (n > sv->len) n = sv->len;
-    sv->len -= n;
-}
-
-void sv_trim_left(String_View *sv)
-{
-    while (sv->len > 0 && isspace(sv->data[0])) {
-        sv_dec_left(sv, 1);
+    assert(sv != NULL);
+    while (sv->len > 0 && isspace((unsigned char)sv->data[0])) {
+        el_sv_dec_left(sv, 1);
     }
 }
 
-void sv_trim_right(String_View *sv)
+void el_sv_trim_right(El_String_View *sv)
 {
-    while (sv->len > 0 && isspace(sv->data[sv->len-1])) {
-        sv_dec_right(sv, 1);
+    assert(sv != NULL);
+    while (sv->len > 0 && isspace((unsigned char)sv->data[sv->len - 1])) {
+        el_sv_dec_right(sv, 1);
     }
 }
 
-void sv_trim(String_View *sv)
+void el_sv_trim(El_String_View *sv)
 {
-    sv_trim_left(sv);
-    sv_trim_right(sv);
+    el_sv_trim_left(sv);
+    el_sv_trim_right(sv);
 }
 
-// String_View a, res;
-// a    = sv("Hello, world");
-// res  = sv_split_by_delim(&a, ','); res => 'Hello'
-// res  = sv_split_by_delim(&a, ','); res => ' world'
-String_View sv_split_by_delim(String_View *sv, char delim)
+El_String_View el_sv_split_by_delim(El_String_View *sv, char delim)
 {
+    assert(sv != NULL);
     size_t i = 0;
     while (i < sv->len && sv->data[i] != delim) i++;
 
     if (i < sv->len) {
-        String_View res;
-        res.data = sv->data;
-        res.len = i;
-        sv_dec_left(sv, i + 1);
+        El_String_View res = { .data = sv->data, .len = i };
+        el_sv_dec_left(sv, i + 1);
         return res;
     }
 
-    String_View res = *sv;
-    sv_dec_left(sv, sv->len);
+    El_String_View res = *sv;
+    el_sv_dec_left(sv, sv->len);
     return res;
 }
 
-String_View sv_split_by_type(String_View *sv, int (*istype)(int c))
+El_String_View el_sv_split_by_type(El_String_View *sv, int (*istype)(int c))
 {
+    assert(sv != NULL && istype != NULL);
     size_t i = 0;
-    while (i < sv->len && !istype(sv->data[i])) i++;
+    while (i < sv->len && !istype((unsigned char)sv->data[i])) i++;
 
     if (i < sv->len) {
-        String_View res;
-        res.data = sv->data;
-        res.len = i;
-        sv_dec_left(sv, i + 1);
+        El_String_View res = { .data = sv->data, .len = i };
+        el_sv_dec_left(sv, i + 1);
         return res;
     }
 
-    String_View res = *sv;
-    sv_dec_left(sv, sv->len);
+    El_String_View res = *sv;
+    el_sv_dec_left(sv, sv->len);
     return res;
 }
 
-bool sv_trim_prefix(String_View *sv, String_View prefix)
+bool el_sv_trim_prefix(El_String_View *sv, El_String_View prefix)
 {
-    if (sv->len < prefix.len) {
-        return false;
-    }
-    
-    for (size_t i = 0; i < prefix.len; ++i) {
-        if (sv->data[i] != prefix.data[i]) {
-            return false;
-         } 
-    }
-
-    sv_dec_left(sv, prefix.len);
+    assert(sv != NULL);
+    if (sv->len < prefix.len) return false;
+    if (prefix.len > 0 && memcmp(sv->data, prefix.data, prefix.len) != 0) return false;
+    el_sv_dec_left(sv, prefix.len);
     return true;
 }
 
-bool sv_trim_suffix(String_View *sv, String_View suffix)
+bool el_sv_trim_suffix(El_String_View *sv, El_String_View suffix)
 {
-    if (sv->len < suffix.len) {
-        return false;
-    }
-
+    assert(sv != NULL);
+    if (sv->len < suffix.len) return false;
     size_t offset = sv->len - suffix.len;
-    for (size_t i = 0; i < suffix.len; i++) {
-        if (sv->data[offset + i] != suffix.data[i]) {
-            return false;
-        }
-    }
-
-    //sv_dec_right(sv, suffix.len);
-    sv->len -= suffix.len; // more efficient ?
+    if (suffix.len > 0 && memcmp(sv->data + offset, suffix.data, suffix.len) != 0) return false;
+    el_sv_dec_right(sv, suffix.len);
     return true;
 }
 
-bool sv_eq(String_View a, String_View b)
+bool el_sv_eq(El_String_View a, El_String_View b)
 {
-    if (a.len != b.len) {
-        return false;
-    }
-    
-    for (size_t i = 0; i < a.len; ++i) {
-        if (a.data[i] != b.data[i]) {
-            return false;
-        } 
-    }
-
-    return true;
+    if (a.len != b.len) return false;
+    if (a.len == 0) return true;
+    return memcmp(a.data, b.data, a.len) == 0;
 }
 
-bool sv_starts_with(String_View sv, String_View prefix)
+bool el_sv_starts_with(El_String_View sv, El_String_View prefix)
 {
-    if (prefix.len <= sv.len) {
-        String_View actual = { sv.data, prefix.len };
-        return sv_eq(prefix, actual);
-    }
-    return false;
+    if (prefix.len > sv.len) return false;
+    El_String_View actual = { .data = sv.data, .len = prefix.len };
+    return el_sv_eq(prefix, actual);
 }
 
-bool sv_ends_with(String_View sv, String_View suffix)
+bool el_sv_ends_with(El_String_View sv, El_String_View suffix)
 {
-    if (suffix.len <= sv.len) {
-        String_View actual = { sv.data + sv.len - suffix.len, suffix.len };
-        return sv_eq(suffix, actual);
-    }
-    return false;
+    if (suffix.len > sv.len) return false;
+    El_String_View actual = { .data = sv.data + sv.len - suffix.len, .len = suffix.len };
+    return el_sv_eq(suffix, actual);
 }
 
-bool sv_starts_with_cstr(String_View sv, const char *cstr)
+bool el_sv_starts_with_cstr(El_String_View sv, const char *cstr)
 {
-    return sv_starts_with(sv, sv_from_cstr(cstr));
+    return el_sv_starts_with(sv, el_sv_from_cstr(cstr));
 }
 
-bool sv_ends_with_cstr(String_View sv, const char *cstr)
+bool el_sv_ends_with_cstr(El_String_View sv, const char *cstr)
 {
-    return sv_ends_with(sv, sv_from_cstr(cstr));
+    return el_sv_ends_with(sv, el_sv_from_cstr(cstr));
 }
 
-// String_Builder Implementation
-void sb_append_cstr(String_Builder *sb, const char *s) 
+El_String_Builder el_sb_from_cstr(const char *cstr)
 {
-    da_append_many(sb, s, strlen(s));
+    El_String_Builder sb = {0};
+    el_sb_append_cstr(&sb, cstr);
+    return sb;
 }
 
-int sb_appendf(String_Builder *sb, const char *fmt, ...)
+El_String_Builder el_sb_from_sv(El_String_View sv)
 {
+    El_String_Builder sb = {0};
+    el_sb_append_sv(&sb, sv);
+    return sb;
+}
+
+void el_sb_append_cstr(El_String_Builder *sb, const char *s)
+{
+    assert(sb != NULL && s != NULL);
+    el_da_append_many(sb, s, strlen(s));
+}
+
+int el_sb_appendf(El_String_Builder *sb, const char *fmt, ...)
+{
+    assert(sb != NULL && fmt != NULL);
     va_list args;
 
     va_start(args, fmt);
@@ -355,79 +374,99 @@ int sb_appendf(String_Builder *sb, const char *fmt, ...)
 
     if (n < 0) return n;
 
-    // reserve space for n characters + 1 null terminator written by vsnprintf
-    da_reserve(sb, sb->count + n + 1);
+    el_da_reserve(sb, sb->count + (size_t)n + 1);
     char *dest = sb->items + sb->count;
 
     va_start(args, fmt);
-    vsnprintf(dest, n + 1, fmt, args);
+    vsnprintf(dest, (size_t)n + 1, fmt, args);
     va_end(args);
 
-    sb->count += n; // exclude the trailing '\0' from count
+    sb->count += (size_t)n;
     return n;
 }
 
-void sb_append_null(String_Builder *sb) 
+void el_sb_append_null(El_String_Builder *sb)
 {
-    da_append(sb, '\0');
+    assert(sb != NULL);
+    el_da_append(sb, '\0');
 }
 
-void sb_append_sv(String_Builder *sb, String_View sv)
+void el_sb_append_sv(El_String_Builder *sb, El_String_View sv)
 {
-    da_append_many(sb, sv.data, sv.len);
+    assert(sb != NULL);
+    el_da_append_many(sb, sv.data, sv.len);
 }
 
-void sb_append_sb(String_Builder *a, String_Builder *b)
+void el_sb_append_sb(El_String_Builder *a, const El_String_Builder *b)
 {
+    assert(a != NULL && b != NULL);
     if (b->count == 0) return;
     if (a == b) {
         size_t n = b->count;
-        da_reserve(a, a->count + n);
+        el_da_reserve(a, a->count + n);
         memcpy(a->items + a->count, a->items, n);
         a->count += n;
         return;
     }
-    da_append_many(a, b->items, b->count);
+    el_da_append_many(a, b->items, b->count);
 }
 
-String_View sv_from_sb(String_Builder sb)
+char *el_sb_to_cstr(const El_String_Builder *sb)
 {
-    String_View sv = {0};
-    sv.data = sb.items;
-    sv.len = sb.count;
+    assert(sb != NULL);
+    char *buff = malloc(sb->count + 1);
+    assert(buff != NULL);
+    if (sb->count > 0) memcpy(buff, sb->items, sb->count);
+    buff[sb->count] = '\0';
+    return buff;
+}
+
+El_String_View el_sv_from_sb(El_String_Builder sb)
+{
+    El_String_View sv = {
+        .data = sb.items,
+        .len = sb.count,
+    };
     return sv;
 }
 
-// String_View    sv = sv_from_cstr("from sv");
-// String_Builder sb = sb_from_sv(sv);
-String_Builder sb_from_sv(String_View sv)
+char *el_load_file(const char *file_path)
 {
-    String_Builder sb = {0};
-    sb_append_sv(&sb, sv);
-    return sb;
-}
-
-// helpers
-char *load_file(const char *file_path)
-{
+    assert(file_path != NULL);
     FILE *file = fopen(file_path, "rb");
     if (!file) {
-        LOG_ERROR("'%s', %s", file_path, strerror(errno));
-        return NULL; 
+        EL_LOG_ERROR("'%s': %s", file_path, strerror(errno));
+        return NULL;
     }
 
-    fseek(file, 0, SEEK_END);
-    size_t file_size = ftell(file);
+    if (fseek(file, 0, SEEK_END) != 0) {
+        EL_LOG_ERROR("'%s': %s", file_path, strerror(errno));
+        fclose(file);
+        return NULL;
+    }
+
+    long file_size = ftell(file);
+    if (file_size < 0) {
+        EL_LOG_ERROR("'%s': %s", file_path, strerror(errno));
+        fclose(file);
+        return NULL;
+    }
     rewind(file);
 
-    char *buff = malloc(file_size + 1);
-    if (!buff) return NULL;
-    size_t bytes_read = fread(buff, 1, file_size, file);
+    size_t size = (size_t)file_size;
+    char *buff = malloc(size + 1);
+    if (!buff) {
+        fclose(file);
+        return NULL;
+    }
+
+    size_t bytes_read = fread(buff, 1, size, file);
     buff[bytes_read] = '\0';
+    fclose(file);
 
     return buff;
 }
 
 #endif // EL_IMPLEMENTATION
 
-#endif // EL_HEADER
+#endif // EL_H_
