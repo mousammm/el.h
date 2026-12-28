@@ -7,6 +7,7 @@
 #include <errno.h>
 #include <ctype.h>
 #include <string.h>
+#include <assert.h>
 
 // logging
 #define LOG_PRINT(level_str, fmt, ...) \
@@ -31,7 +32,9 @@
 #define UNUSED(value) (void)(value)
 #define TODO(message) do { fprintf(stderr, "%s:%d: TODO: %s\n", __FILE__, __LINE__, message); abort(); } while(0)
 #define UNREACHABLE(message) do { fprintf(stderr, "%s:%d: UNREACHABLE: %s\n", __FILE__, __LINE__, message); abort(); } while(0)
+
 #define ARRAY_LEN(array) (sizeof(array)/sizeof(array[0]))
+#define SWAP(T, a, b) do { T t = a; a = b; b = t; } while (0)
 
 // Dynamic Arrays. Example:
 // ```c
@@ -43,20 +46,62 @@
 //
 // Numbers xs = {0};
 //
-// da_append(&xs, 69);
-// da_append(&xs, 420);
-// da_append(&xs, 1337);
+// nob_da_append(&xs, 69);
+// nob_da_append(&xs, 420);
+// nob_da_append(&xs, 1337);
 //
 // for (size_t i = 0; i < xs.count; ++i) printf("%d\n", xs.items[i]);
 // ```
-#define da_append(da, i) \
-    do { \
-        if ((da).count >= (da).capacity) { \
-            (da).capacity = (da).capacity == 0 ? 256 : (da).capacity * 2; \
-            (da).items = realloc((da).items, (da).capacity*sizeof(*(da).items)); \
-        } \
-        (da).items[(da).count++] = i; \
+#ifndef DA_INIT_CAPACITY
+#define DA_INIT_CAPACITY 256
+#endif
+
+#define da_reserve(da, expected_capacity)                                              \
+    do {                                                                               \
+        if ((expected_capacity) > (da)->capacity) {                                    \
+            if ((da)->capacity == 0) {                                                 \
+                (da)->capacity = DA_INIT_CAPACITY;                                     \
+            }                                                                          \
+            while ((expected_capacity) > (da)->capacity) {                             \
+                (da)->capacity *= 2;                                                   \
+            }                                                                          \
+            (da)->items = realloc((da)->items, (da)->capacity * sizeof(*(da)->items)); \
+            assert((da)->items != NULL && "Buy more RAM lol");                         \
+        }                                                                              \
     } while (0)
+
+#define da_append(da, item)                    \
+    do {                                       \
+        da_reserve((da), (da)->count + 1);     \
+        (da)->items[(da)->count++] = (item);   \
+    } while (0)
+
+#define da_append_many(da, new_items, new_items_count)                                                 \
+    do {                                                                                               \
+        if ((new_items_count) > 0) {                                                                   \
+            da_reserve((da), (da)->count + (new_items_count));                                         \
+            memcpy((da)->items + (da)->count, (new_items), (new_items_count) * sizeof(*(da)->items));  \
+            (da)->count += (new_items_count);                                                          \
+        }                                                                                              \
+    } while (0)                                                                                        \
+
+#define da_resize(da, new_size)        \
+    do {                               \
+        da_reserve((da), (new_size));  \
+        (da)->count = (new_size);      \
+    } while (0)
+
+#define da_free(da)             \
+    do {                        \
+        free((da)->items);      \
+        (da)->items = NULL;     \
+        (da)->count = 0;        \
+        (da)->capacity = 0;     \
+    } while (0)
+
+#define da_pop(da)   (da)->items[(assert((da)->count > 0), --(da)->count)]
+#define da_first(da) (da)->items[(assert((da)->count > 0), 0)]
+#define da_last(da)  (da)->items[(assert((da)->count > 0), (da)->count - 1)]
 
 // StringView. Example.
 // ```c
@@ -85,12 +130,18 @@ void sv_trim(String_View *sv);
 String_View sv_split_by_delim(String_View *sv, char delim);
 String_View sv_split_by_type(String_View *sv, int (*istype)(int c));
 
-#ifdef EL_STRIP_PREFIX
-#define el_load_file load_file
-#endif
+// String_Builder. Example:
+typedef struct {
+    char *items;
+    size_t count;
+    size_t capacity;
+} String_Builder;
+
+static void sb_append_cstr(String_Builder *sb, const char *s) { da_append_many(sb, s, strlen(s)); }
+static void sb_append_null(String_Builder *sb) { da_append(sb, '\0'); }
 
 // el_helpers
-char *el_load_file(const char *file_path);
+char *load_file(const char *file_path);
 
 #ifdef EL_IMPLEMENTATION
 
@@ -177,7 +228,7 @@ String_View sv_split_by_type(String_View *sv, int (*istype)(int c))
 }
 
 // helpers
-char *el_load_file(const char *file_path)
+char *load_file(const char *file_path)
 {
     FILE *file = fopen(file_path, "rb");
     if (!file) {
