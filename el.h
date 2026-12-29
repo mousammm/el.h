@@ -127,7 +127,7 @@ typedef struct {
 } El_String_View;
 
 #define EL_SV_FMT "%.*s"
-#define EL_SV_ARG(sv) (int)(sv).len, (sv).data
+#define EL_SV_ARG(sv) (int)(sv)->len, (sv)->data
 
 El_String_View el_sv_from_cstr(const char *cstr);
 char *el_sv_to_cstr(El_String_View sv); // caller frees
