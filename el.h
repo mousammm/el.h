@@ -17,7 +17,9 @@
 #include <ctype.h>
 #include <errno.h>
 
+//
 // Logging
+//
 #define EL_LOG_PRINT(level_str, fmt, ...)                                         \
     do {                                                                          \
         fprintf(stderr, "[%s] %s:%d (%s): " fmt "\n",                             \
@@ -36,13 +38,16 @@
     #define EL_LOG_DEBUG(fmt, ...) ((void)0)
 #endif
 
+//
 // General macros
+//
 #define EL_UNUSED(value) (void)(value)
 #define EL_TODO(message) do { fprintf(stderr, "%s:%d: TODO: %s\n", __FILE__, __LINE__, message); abort(); } while (0)
 #define EL_UNREACHABLE(message) do { fprintf(stderr, "%s:%d: UNREACHABLE: %s\n", __FILE__, __LINE__, message); abort(); } while (0)
 #define EL_ARRAY_LEN(array) (sizeof(array) / sizeof((array)[0]))
 #define EL_SWAP(T, a, b) do { T el_swap_tmp_ = (a); (a) = (b); (b) = el_swap_tmp_; } while (0)
 
+//
 // Usage: Dynamic Arrays
 //
 // #define EL_DA_INIT_CAPACITY 69 // <-- set the initial capacity
@@ -65,6 +70,7 @@
 // int last_val = el_da_last(&arr);
 //
 // el_da_free(&arr);
+//
 #ifndef EL_DA_INIT_CAPACITY
 #define EL_DA_INIT_CAPACITY 256
 #endif
@@ -120,7 +126,9 @@
 #define el_da_first(da) (da)->items[(assert((da)->count > 0), 0)]
 #define el_da_last(da)  (da)->items[(assert((da)->count > 0), (da)->count - 1)]
 
+//
 // String_View
+//
 typedef struct {
     const char *data;
     size_t len;
