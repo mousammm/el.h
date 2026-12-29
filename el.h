@@ -433,6 +433,7 @@ void el_sb_append_sb(El_String_Builder *a, const El_String_Builder *b)
     el_da_append_many(a, b->items, b->count);
 }
 
+// dont forget to free the buff
 char *el_sb_to_cstr(const El_String_Builder *sb)
 {
     assert(sb != NULL);
@@ -452,6 +453,9 @@ El_String_View el_sv_from_sb(El_String_Builder sb)
     return sv;
 }
 
+// Usage:
+// char *src = el_load_file(file_path);
+// if(!src) return EXIT_FAILURE;
 char *el_load_file(const char *file_path)
 {
     assert(file_path != NULL);
