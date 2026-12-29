@@ -6,15 +6,16 @@
 #ifndef EL_H_
 #define EL_H_
 
-#include <assert.h>
-#include <ctype.h>
-#include <errno.h>
-#include <stdarg.h>
-#include <stdbool.h>
-#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
+
 #include <string.h>
+#include <assert.h>
+#include <stdarg.h>
+
+#include <stdbool.h>
+#include <ctype.h>
+#include <errno.h>
 
 // Logging
 #define EL_LOG_PRINT(level_str, fmt, ...)                                         \
