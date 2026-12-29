@@ -465,28 +465,12 @@ char *el_load_file(const char *file_path)
         return NULL;
     }
 
-    if (fseek(file, 0, SEEK_END) != 0) {
-        EL_LOG_ERROR("'%s': %s", file_path, strerror(errno));
-        fclose(file);
-        return NULL;
-    }
-
+    fseek(file, 0, SEEK_END);
     long file_size = ftell(file);
-    if (file_size < 0) {
-        EL_LOG_ERROR("'%s': %s", file_path, strerror(errno));
-        fclose(file);
-        return NULL;
-    }
     rewind(file);
 
-    size_t size = (size_t)file_size;
-    char *buff = malloc(size + 1);
-    if (!buff) {
-        fclose(file);
-        return NULL;
-    }
-
-    size_t bytes_read = fread(buff, 1, size, file);
+    char *buff = malloc((size_t)(file_size) + 1);
+    size_t bytes_read = fread(buff, 1, (size_t)file_size, file);
     buff[bytes_read] = '\0';
     fclose(file);
 
