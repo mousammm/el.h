@@ -137,8 +137,6 @@ typedef struct {
 #define EL_SV_FMT "%.*s"
 #define EL_SV_ARG(sv) (int)(sv)->len, (sv)->data
 
-El_String_View el_sv_from_cstr(const char *cstr);
-char *el_sv_to_cstr(El_String_View sv); // caller frees
 void el_sv_dec_left(El_String_View *sv, size_t n);
 void el_sv_dec_right(El_String_View *sv, size_t n);
 void el_sv_trim_left(El_String_View *sv);
@@ -154,24 +152,37 @@ bool el_sv_ends_with(El_String_View sv, El_String_View suffix);
 bool el_sv_starts_with_cstr(El_String_View sv, const char *cstr);
 bool el_sv_ends_with_cstr(El_String_View sv, const char *cstr);
 
+// 
 // String_Builder
+//
 typedef struct {
     char *items;
     size_t count;
     size_t capacity;
 } El_String_Builder;
 
-El_String_Builder el_sb_from_cstr(const char *cstr);
-El_String_Builder el_sb_from_sv(El_String_View sv);
 void el_sb_append_cstr(El_String_Builder *sb, const char *s);
 int el_sb_appendf(El_String_Builder *sb, const char *fmt, ...);
 void el_sb_append_null(El_String_Builder *sb);
 void el_sb_append_sv(El_String_Builder *sb, El_String_View sv);
 void el_sb_append_sb(El_String_Builder *a, const El_String_Builder *b);
-char *el_sb_to_cstr(const El_String_Builder *sb); // caller frees
-El_String_View el_sv_from_sb(El_String_Builder sb);
 
+//
+// Conversion between C strings, String_View, String_Builder
+//
+char *el_cstr_from_sv(El_String_View *sv);
+char *el_cstr_from_sb(El_String_Builder *sb); // sb.items ?
+// above 2 function, caller free
+
+El_String_View el_sv_from_cstr(const char *cstr);
+El_String_View el_sv_from_sb(El_String_Builder *sb);
+
+El_String_Builder el_sb_from_cstr(const char *cstr);
+El_String_Builder el_sb_from_sv(El_String_View sv);
+
+//
 // Helpers
+//
 char *el_load_file(const char *file_path); // caller frees
 
 #ifdef EL_STRIP_PREFIX
@@ -187,70 +198,52 @@ char *el_load_file(const char *file_path); // caller frees
     #define ARRAY_LEN   EL_ARRAY_LEN
     #define SWAP        EL_SWAP
 
-    #define DA_INIT_CAPACITY EL_DA_INIT_CAPACITY
-    #define da_reserve       el_da_reserve
-    #define da_append        el_da_append
-    #define da_append_many   el_da_append_many
-    #define da_resize        el_da_resize
-    #define da_free          el_da_free
-    #define da_pop           el_da_pop
-    #define da_first         el_da_first
-    #define da_last          el_da_last
+    #define DA_INIT_CAPACITY        EL_DA_INIT_CAPACITY
+    #define da_reserve              el_da_reserve
+    #define da_append               el_da_append
+    #define da_append_many          el_da_append_many
+    #define da_resize               el_da_resize
+    #define da_free                 el_da_free
+    #define da_pop                  el_da_pop
+    #define da_first                el_da_first
+    #define da_last                 el_da_last
 
-    #define String_View    El_String_View
-    #define SV_FMT         EL_SV_FMT
-    #define SV_ARG         EL_SV_ARG
-    #define sv_from_cstr   el_sv_from_cstr
-    #define sv_to_cstr     el_sv_to_cstr
-    #define sv_dec_left    el_sv_dec_left
-    #define sv_dec_right   el_sv_dec_right
-    #define sv_trim_left   el_sv_trim_left
-    #define sv_trim_right  el_sv_trim_right
-    #define sv_trim        el_sv_trim
-    #define sv_split_by_delim     el_sv_split_by_delim
-    #define sv_split_by_type      el_sv_split_by_type
-    #define sv_trim_prefix        el_sv_trim_prefix
-    #define sv_trim_suffix        el_sv_trim_suffix
-    #define sv_eq                 el_sv_eq
-    #define sv_starts_with        el_sv_starts_with
-    #define sv_ends_with          el_sv_ends_with
-    #define sv_starts_with_cstr   el_sv_starts_with_cstr
-    #define sv_ends_with_cstr     el_sv_ends_with_cstr
+    #define String_View             El_String_View
+    #define SV_FMT                  EL_SV_FMT
+    #define SV_ARG                  EL_SV_ARG
+    #define sv_dec_left             el_sv_dec_left
+    #define sv_dec_right            el_sv_dec_right
+    #define sv_trim_left            el_sv_trim_left
+    #define sv_trim_right           el_sv_trim_right
+    #define sv_trim                 el_sv_trim
+    #define sv_split_by_delim       el_sv_split_by_delim
+    #define sv_split_by_type        el_sv_split_by_type
+    #define sv_trim_prefix          el_sv_trim_prefix
+    #define sv_trim_suffix          el_sv_trim_suffix
+    #define sv_eq                   el_sv_eq
+    #define sv_starts_with          el_sv_starts_with
+    #define sv_ends_with            el_sv_ends_with
+    #define sv_starts_with_cstr     el_sv_starts_with_cstr
+    #define sv_ends_with_cstr       el_sv_ends_with_cstr
 
-    #define String_Builder   El_String_Builder
-    #define sb_from_cstr     el_sb_from_cstr
-    #define sb_from_sv       el_sb_from_sv
-    #define sb_append_cstr   el_sb_append_cstr
-    #define sb_appendf       el_sb_appendf
-    #define sb_append_null   el_sb_append_null
-    #define sb_append_sv     el_sb_append_sv
-    #define sb_append_sb     el_sb_append_sb
-    #define sb_to_cstr       el_sb_to_cstr
-    #define sv_from_sb       el_sv_from_sb
+    #define String_Builder          El_String_Builder
+    #define sb_append_cstr          el_sb_append_cstr
+    #define sb_appendf              el_sb_appendf
+    #define sb_append_null          el_sb_append_null
+    #define sb_append_sv            el_sb_append_sv
+    #define sb_append_sb            el_sb_append_sb
+    
+    #define cstr_from_sv            el_cstr_from_sv
+    #define cstr_from_sb            el_cstr_from_sb
+    #define sv_from_cstr            el_sv_from_cstr
+    #define sv_from_sb              el_sv_from_sb
+    #define sb_from_cstr            el_sb_from_cstr
+    #define sb_from_sv              el_sb_from_sv
 
-    #define load_file        el_load_file
+    #define load_file               el_load_file
 #endif // EL_STRIP_PREFIX
 
 #ifdef EL_IMPLEMENTATION
-
-El_String_View el_sv_from_cstr(const char *cstr)
-{
-    assert(cstr != NULL);
-    El_String_View sv = {
-        .data = cstr,
-        .len = strlen(cstr),
-    };
-    return sv;
-}
-
-char *el_sv_to_cstr(El_String_View sv)
-{
-    char *buff = malloc(sv.len + 1);
-    assert(buff != NULL);
-    if (sv.len > 0) memcpy(buff, sv.data, sv.len);
-    buff[sv.len] = '\0';
-    return buff;
-}
 
 void el_sv_dec_left(El_String_View *sv, size_t n)
 {
@@ -373,20 +366,6 @@ bool el_sv_ends_with_cstr(El_String_View sv, const char *cstr)
     return el_sv_ends_with(sv, el_sv_from_cstr(cstr));
 }
 
-El_String_Builder el_sb_from_cstr(const char *cstr)
-{
-    El_String_Builder sb = {0};
-    el_sb_append_cstr(&sb, cstr);
-    return sb;
-}
-
-El_String_Builder el_sb_from_sv(El_String_View sv)
-{
-    El_String_Builder sb = {0};
-    el_sb_append_sv(&sb, sv);
-    return sb;
-}
-
 void el_sb_append_cstr(El_String_Builder *sb, const char *s)
 {
     assert(sb != NULL && s != NULL);
@@ -441,8 +420,16 @@ void el_sb_append_sb(El_String_Builder *a, const El_String_Builder *b)
     el_da_append_many(a, b->items, b->count);
 }
 
-// dont forget to free the buff
-char *el_sb_to_cstr(const El_String_Builder *sb)
+char *el_cstr_from_sv(El_String_View *sv)
+{
+    char *buff = malloc(sv->len + 1);
+    assert(buff != NULL);
+    if (sv->len > 0) memcpy(buff, sv->data, sv->len);
+    buff[sv->len] = '\0';
+    return buff;
+}
+
+char *el_cstr_from_sb(El_String_Builder *sb)
 {
     assert(sb != NULL);
     char *buff = malloc(sb->count + 1);
@@ -452,13 +439,37 @@ char *el_sb_to_cstr(const El_String_Builder *sb)
     return buff;
 }
 
-El_String_View el_sv_from_sb(El_String_Builder sb)
+El_String_View el_sv_from_cstr(const char *cstr)
 {
+    assert(cstr != NULL);
     El_String_View sv = {
-        .data = sb.items,
-        .len = sb.count,
+        .data = cstr,
+        .len = strlen(cstr),
     };
     return sv;
+}
+
+El_String_View el_sv_from_sb(El_String_Builder *sb)
+{
+    El_String_View sv = {
+        .data = sb->items,
+        .len = sb->count,
+    };
+    return sv;
+}
+
+El_String_Builder el_sb_from_cstr(const char *cstr)
+{
+    El_String_Builder sb = {0};
+    el_sb_append_cstr(&sb, cstr);
+    return sb;
+}
+
+El_String_Builder el_sb_from_sv(El_String_View sv)
+{
+    El_String_Builder sb = {0};
+    el_sb_append_sv(&sb, sv);
+    return sb;
 }
 
 // Usage:
