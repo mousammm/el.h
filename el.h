@@ -43,7 +43,28 @@
 #define EL_ARRAY_LEN(array) (sizeof(array) / sizeof((array)[0]))
 #define EL_SWAP(T, a, b) do { T el_swap_tmp_ = (a); (a) = (b); (b) = el_swap_tmp_; } while (0)
 
-// Dynamic Arrays
+// Usage: Dynamic Arrays
+//
+// #define EL_DA_INIT_CAPACITY 69 // <-- set the initial capacity
+//
+// typedef struct {
+//     int *items;                // <-- type is generic
+//     size_t count;
+//     size_t capacity;
+// } da_int;
+//
+// da_int arr = {0};
+//
+// el_da_append(&arr, 10);
+//
+// int a = { 20, 30 };
+// el_da_append_many(&arr, a, 2};
+//
+// int pop_val = el_da_pop(&arr);
+// int first_val = el_da_first(&arr);
+// int last_val = el_da_last(&arr);
+//
+// el_da_free(&arr);
 #ifndef EL_DA_INIT_CAPACITY
 #define EL_DA_INIT_CAPACITY 256
 #endif
